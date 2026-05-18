@@ -1,0 +1,22 @@
+﻿@{
+    ViewData["Title"] = "Sklep MegaElectronics";
+}
+
+<div class="text-center">
+    <h1 class="display-4">Witaj w MegaElectronics</h1>
+    <p>Kliknij poniższy przycisk, aby wysłać zamówienie do Function App.</p>
+
+    <form asp-action="OrderProduct" method="post">
+        <input type="hidden" name="productName" value="Super Laptop 3000" />
+        <button type="submit" class="btn btn-primary" style="padding: 15px 30px; font-size: 20px;">
+            KUP TERAZ
+        </button>
+    </form>
+
+    @if (ViewBag.Status != null)
+    {
+        <div class="alert alert-info mt-4">
+            <strong>Status z chmury:</strong> @ViewBag.Status
+        </div>
+    }
+</div>
