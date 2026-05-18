@@ -1,0 +1,153 @@
+pool: Default
+trigger: none
+
+parameters:
+  - name: action
+    type: string
+    default: apply
+    values:
+      - apply
+      - destroy
+
+stages:
+- stage: Infrastructure
+  displayName: 'Infrastructure as Code'
+  jobs:
+  - job: TerraformPlan
+    displayName: 'Terraform Plan'
+    steps:
+    - task: TerraformInstaller@0
+      inputs:
+        terraformVersion: 'latest'
+    - task: AzureCLI@2
+      displayName: Azure CLI
+      inputs:
+        azureSubscription: DevOps-Learning
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+         az account show
+    - task: AzureCLI@2
+      displayName: Set client secrets
+      inputs:
+        pwsh: false
+        azureSubscription: DevOps-Learning
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          subscriptionId=$(az account show --query id -o tsv)
+
+          echo "##vso[task.setvariable variable=AZURE_CLIENT_ID;issecret=true]$serviceprincipalid"
+          echo "##vso[task.setvariable variable=AZURE_CLIENT_SECRET;issecret=true]$serviceprincipalkey"
+          echo "##vso[task.setvariable variable=AZURE_SUBSCRIPTION_ID;issecret=true]$subscriptionId"
+          echo "##vso[task.setvariable variable=AZURE_TENANT_ID;issecret=true]$tenantid"
+        addSpnToEnvironment: true
+    - task: AzureCLI@2
+      displayName: Terraform Init
+      env:
+        HOMEPATH: $(Build.SourcesDirectory)
+        USERPROFILE: $(Build.SourcesDirectory)
+        ARM_TENANT_ID: $(AZURE_TENANT_ID)
+        ARM_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+        ARM_CLIENT_ID: $(AZURE_CLIENT_ID)
+        ARM_CLIENT_SECRET: $(AZURE_CLIENT_SECRET)
+      inputs:
+        pwsh: false
+        azureSubscription: DevOps-Learning
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          terraform init -backend-config="resource_group_name=gsar-servers" -backend-config="storage_account_name=gsarserversfiles" -backend-config="container_name=tfstates" -backend-config="key=/infrastructure/terraform.tfstate" -upgrade
+        workingDirectory: '$(Build.SourcesDirectory)/terraform'
+    - task: AzureCLI@2
+      displayName: Terraform Plan
+      env:
+        HOMEPATH: $(Build.SourcesDirectory)
+        USERPROFILE: $(Build.SourcesDirectory)
+        ARM_TENANT_ID: $(AZURE_TENANT_ID)
+        ARM_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+        ARM_CLIENT_ID: $(AZURE_CLIENT_ID)
+        ARM_CLIENT_SECRET: $(AZURE_CLIENT_SECRET)
+      inputs:
+        pwsh: false
+        azureSubscription: DevOps-Learning
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          terraform plan -lock=false
+        workingDirectory: $(Build.SourcesDirectory)/terraform
+  - job: waitForValidation
+    displayName: Waiting for validation
+    dependsOn: TerraformPlan
+    pool: server
+    timeoutInMinutes: 3600
+    steps:
+    - task: ManualValidation@1
+      timeoutInMinutes: 3600
+      inputs:
+        notifyUsers: |
+        onTimeout: 'reject'
+  - job: Terraform
+    dependsOn: waitForValidation
+    displayName: 'Terraform ${{ parameters.action }}'
+    steps:
+    - task: TerraformInstaller@0
+      inputs:
+        terraformVersion: 'latest'
+    - task: AzureCLI@2
+      displayName: Azure CLI
+      inputs:
+        azureSubscription: DevOps-Learning
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+         az account show
+    - task: AzureCLI@2
+      displayName: Set client secrets
+      inputs:
+        pwsh: false
+        azureSubscription: DevOps-Learning
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          subscriptionId=$(az account show --query id -o tsv)
+
+          echo "##vso[task.setvariable variable=AZURE_CLIENT_ID;issecret=true]$serviceprincipalid"
+          echo "##vso[task.setvariable variable=AZURE_CLIENT_SECRET;issecret=true]$serviceprincipalkey"
+          echo "##vso[task.setvariable variable=AZURE_SUBSCRIPTION_ID;issecret=true]$subscriptionId"
+          echo "##vso[task.setvariable variable=AZURE_TENANT_ID;issecret=true]$tenantid"
+        addSpnToEnvironment: true
+    - task: AzureCLI@2
+      displayName: Terraform Init
+      env:
+        HOMEPATH: $(Build.SourcesDirectory)
+        USERPROFILE: $(Build.SourcesDirectory)
+        ARM_TENANT_ID: $(AZURE_TENANT_ID)
+        ARM_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+        ARM_CLIENT_ID: $(AZURE_CLIENT_ID)
+        ARM_CLIENT_SECRET: $(AZURE_CLIENT_SECRET)
+      inputs:
+        pwsh: false
+        azureSubscription: DevOps-Learning
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          terraform init -backend-config="resource_group_name=gsar-servers" -backend-config="storage_account_name=gsarserversfiles" -backend-config="container_name=tfstates" -backend-config="key=/infrastructure/terraform.tfstate" -upgrade
+        workingDirectory: '$(Build.SourcesDirectory)/terraform'
+    - task: AzureCLI@2
+      displayName: Terraform ${{ parameters.action }}
+      env:
+        HOMEPATH: $(Build.SourcesDirectory)
+        USERPROFILE: $(Build.SourcesDirectory)
+        ARM_TENANT_ID: $(AZURE_TENANT_ID)
+        ARM_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+        ARM_CLIENT_ID: $(AZURE_CLIENT_ID)
+        ARM_CLIENT_SECRET: $(AZURE_CLIENT_SECRET)
+      inputs:
+        pwsh: false
+        azureSubscription: DevOps-Learning
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          terraform ${{ parameters.action }} -lock=false -auto-approve
+        workingDirectory: $(Build.SourcesDirectory)/terraform
