@@ -1,0 +1,133 @@
+trigger: none
+
+pool:
+  name: Default
+
+variables:
+  buildConfiguration: 'Release'
+  azureSubscription: 'DevOps-Learning'
+
+  webAppName: 'me-webapp-service'
+  functionAppName: 'me-functionapp-service'
+
+stages:
+
+- stage: Build
+  displayName: Build Applications
+
+  jobs:
+
+  - job: Build_WebApp
+    displayName: Build WebApp
+
+    steps:
+    - checkout: self
+
+    - task: UseDotNet@2
+      inputs:
+        packageType: sdk
+        version: 8.x
+
+    - task: DotNetCoreCLI@2
+      displayName: Build WebApp
+      inputs:
+        command: build
+        projects: src/MegaElectronics/WebApp/WebApp.csproj
+        arguments: --configuration $(buildConfiguration)
+
+    - task: DotNetCoreCLI@2
+      displayName: Publish WebApp
+      inputs:
+        command: publish
+        projects: src/MegaElectronics/WebApp/WebApp.csproj
+        arguments: --configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/webapp
+
+    - task: ArchiveFiles@2
+      displayName: Zip WebApp
+      inputs:
+        rootFolderOrFile: $(Build.ArtifactStagingDirectory)/webapp
+        archiveType: zip
+        archiveFile: $(Build.ArtifactStagingDirectory)/webapp.zip
+        replaceExistingArchive: true
+
+    - task: PublishBuildArtifacts@1
+      inputs:
+        PathtoPublish: $(Build.ArtifactStagingDirectory)/webapp.zip
+        ArtifactName: webapp
+
+  - job: Build_FunctionApp
+    displayName: Build Function App
+
+    steps:
+    - checkout: self
+
+    - task: UseDotNet@2
+      inputs:
+        packageType: sdk
+        version: 8.x
+
+    - task: DotNetCoreCLI@2
+      displayName: Build Function App
+      inputs:
+        command: build
+        projects: src/OrderProcessor/Functions.csproj
+        arguments: --configuration $(buildConfiguration)
+
+    - task: DotNetCoreCLI@2
+      displayName: Publish Function App
+      inputs:
+        command: publish
+        projects: src/OrderProcessor/Functions.csproj
+        arguments: --configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/functionapp
+
+    - task: ArchiveFiles@2
+      displayName: Zip Function App
+      inputs:
+        rootFolderOrFile: $(Build.ArtifactStagingDirectory)/functionapp
+        archiveType: zip
+        archiveFile: $(Build.ArtifactStagingDirectory)/functionapp.zip
+        replaceExistingArchive: true
+
+    - task: PublishBuildArtifacts@1
+      inputs:
+        PathtoPublish: $(Build.ArtifactStagingDirectory)/functionapp.zip
+        ArtifactName: functionapp
+
+- stage: Deploy
+  dependsOn: Build
+
+  jobs:
+
+  - job: Deploy_WebApp
+    steps:
+
+    - task: DownloadBuildArtifacts@0
+      inputs:
+        buildType: current
+        downloadType: single
+        artifactName: webapp
+        downloadPath: $(Pipeline.Workspace)
+
+    - task: AzureWebApp@1
+      inputs:
+        azureSubscription: $(azureSubscription)
+        appType: webAppLinux
+        appName: $(webAppName)
+        package: $(Pipeline.Workspace)/webapp/webapp.zip
+
+  - job: Deploy_FunctionApp
+    steps:
+
+    - task: DownloadBuildArtifacts@0
+      inputs:
+        buildType: current
+        downloadType: single
+        artifactName: functionapp
+        downloadPath: $(Pipeline.Workspace)
+
+    - task: AzureFunctionApp@2
+      inputs:
+        azureSubscription: $(azureSubscription)
+        appType: functionAppLinux
+        appName: $(functionAppName)
+        package: $(Pipeline.Workspace)/functionapp/functionapp.zip
